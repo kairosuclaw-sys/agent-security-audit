@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Security Audit — Reduce Blast Radius Before Your Agent Makes an Expensive Mistake</title>
+  <meta name="description" content="Practical agent security audits for teams shipping support, ops, and internal automation workflows. Review prompt-injection exposure, permissions, approvals, irreversible actions, and logging gaps.">
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: rgba(15, 23, 42, 0.74);
+      --panel-strong: #121a31;
+      --line: rgba(148, 163, 184, 0.2);
+      --text: #ecf2ff;
+      --muted: #9aa8c7;
+      --accent: #7dd3fc;
+      --accent-2: #c084fc;
+      --good: #a7f3d0;
+      --shadow: 0 24px 70px rgba(2, 8, 23, 0.45);
+      --radius: 24px;
+      --max: 1160px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(125, 211, 252, 0.14), transparent 28%),
+        radial-gradient(circle at top right, rgba(192, 132, 252, 0.12), transparent 24%),
+        linear-gradient(180deg, #0b1020 0%, #11172a 55%, #0b1020 100%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: inherit; }
+    img { max-width: 100%; }
+
+    .wrap { width: min(var(--max), calc(100vw - 32px)); margin: 0 auto; }
+    .section { padding: 88px 0; }
+    .section-tight { padding: 56px 0; }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      border: 1px solid rgba(125, 211, 252, 0.22);
+      border-radius: 999px;
+      color: var(--accent);
+      background: rgba(125, 211, 252, 0.08);
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 20px rgba(125, 211, 252, 0.5);
+    }
+
+    h1, h2, h3 { line-height: 1.08; margin: 0; letter-spacing: -0.03em; }
+    h1 { font-size: clamp(2.6rem, 7vw, 5.6rem); max-width: 11ch; }
+    h2 { font-size: clamp(2rem, 4vw, 3.2rem); margin-bottom: 18px; }
+    h3 { font-size: 1.3rem; margin-bottom: 12px; }
+    p { margin: 0 0 16px; color: var(--muted); font-size: 1.05rem; }
+    .lead { font-size: clamp(1.06rem, 1.55vw, 1.26rem); max-width: 720px; }
+    .strong { color: var(--text); }
+
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      padding: 36px 0 56px;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 0 28px;
+      font-size: 0.96rem;
+      color: var(--muted);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(125, 211, 252, 0.95), rgba(192, 132, 252, 0.95));
+      box-shadow: 0 10px 30px rgba(125, 211, 252, 0.22);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: 11px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.4), rgba(255,255,255,0));
+      opacity: 0.38;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover,
+    .nav-links a:focus-visible { color: var(--text); }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.88fr);
+      gap: 32px;
+      align-items: center;
+    }
+
+    .hero-copy p:last-of-type { margin-bottom: 0; }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin: 28px 0 20px;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 50px;
+      padding: 0 18px;
+      border-radius: 14px;
+      text-decoration: none;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+    }
+
+    .button:hover,
+    .button:focus-visible { transform: translateY(-1px); }
+
+    .button-primary {
+      background: linear-gradient(135deg, #7dd3fc, #c084fc);
+      color: #08111f;
+      box-shadow: 0 16px 40px rgba(125, 211, 252, 0.22);
+    }
+
+    .button-secondary {
+      color: var(--text);
+      background: rgba(15, 23, 42, 0.4);
+      border-color: rgba(148, 163, 184, 0.22);
+    }
+
+    .micro-note {
+      font-size: 0.94rem;
+      color: var(--muted);
+      max-width: 620px;
+    }
+
+    .hero-card,
+    .card,
+    .tier,
+    .faq-item,
+    .cta-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--shadow);
+    }
+
+    .hero-card {
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-card::before {
+      content: "";
+      position: absolute;
+      inset: auto -40px -40px auto;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(125, 211, 252, 0.18), transparent 70%);
+      pointer-events: none;
+    }
+
+    .stat-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .risk-list,
+    .check-list,
+    .plain-list {
+      padding: 0;
+      margin: 0;
+      list-style: none;
+    }
+
+    .risk-list li,
+    .check-list li,
+    .plain-list li {
+      position: relative;
+      padding-left: 18px;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .risk-list li::before,
+    .check-list li::before,
+    .plain-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.72em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      transform: translateY(-50%);
+    }
+
+    .hero-divider {
+      height: 1px;
+      background: linear-gradient(90deg, rgba(125, 211, 252, 0.38), rgba(192, 132, 252, 0));
+      margin: 22px 0;
+    }
+
+    .trust-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .trust-item {
+      padding: 16px;
+      border-radius: 18px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(255,255,255,0.02);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .grid-2,
+    .grid-3,
+    .grid-4 {
+      display: grid;
+      gap: 18px;
+    }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+    .card { padding: 24px; }
+
+    .kicker {
+      display: inline-block;
+      margin-bottom: 10px;
+      font-size: 0.83rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .problem-grid .card,
+    .review-grid .card,
+    .deliverable-grid .card { min-height: 100%; }
+
+    .quote-block {
+      padding: 28px;
+      border-left: 3px solid rgba(125, 211, 252, 0.55);
+      background: rgba(125, 211, 252, 0.06);
+      border-radius: 0 20px 20px 0;
+      color: var(--text);
+      font-size: clamp(1.1rem, 2vw, 1.38rem);
+      line-height: 1.5;
+    }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+      gap: 28px;
+      align-items: end;
+      margin-bottom: 28px;
+    }
+
+    .tier {
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 100%;
+    }
+
+    .tier.featured {
+      border-color: rgba(125, 211, 252, 0.45);
+      background: linear-gradient(180deg, rgba(125, 211, 252, 0.12), rgba(15, 23, 42, 0.76));
+      transform: translateY(-4px);
+    }
+
+    .tier-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .badge {
+      font-size: 0.77rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #08111f;
+      background: linear-gradient(135deg, #7dd3fc, #c084fc);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .tier-sub { color: var(--muted); margin-bottom: 4px; }
+    .price {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .who-grid .card { padding-bottom: 20px; }
+
+    .faq-wrap {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .faq-item { padding: 22px; }
+    .faq-item p:last-child { margin-bottom: 0; }
+
+    .cta-panel {
+      padding: 34px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+      gap: 24px;
+      align-items: center;
+      background:
+        linear-gradient(135deg, rgba(125, 211, 252, 0.12), rgba(192, 132, 252, 0.1)),
+        var(--panel);
+    }
+
+    .cta-box {
+      padding: 20px;
+      border-radius: 18px;
+      background: rgba(8, 17, 31, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .contact-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 1.08rem;
+      word-break: break-word;
+    }
+
+    .footer {
+      padding: 30px 0 46px;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    @media (max-width: 1024px) {
+      .hero { min-height: auto; }
+      .hero-grid,
+      .section-head,
+      .cta-panel,
+      .faq-wrap,
+      .grid-4,
+      .grid-3,
+      .grid-2,
+      .trust-strip {
+        grid-template-columns: 1fr;
+      }
+      .tier.featured { transform: none; }
+    }
+
+    @media (max-width: 720px) {
+      .section { padding: 72px 0; }
+      .nav { padding-top: 12px; }
+      .hero-card,
+      .card,
+      .tier,
+      .faq-item,
+      .cta-panel { border-radius: 20px; }
+      .hero-card,
+      .card,
+      .tier,
+      .faq-item,
+      .cta-panel,
+      .cta-box { padding: 20px; }
+      .cta-row { flex-direction: column; }
+      .button { width: 100%; }
+      .nav-links { gap: 12px; font-size: 0.92rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <nav class="nav" aria-label="Primary">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <span>Agent Security Audit</span>
+      </div>
+      <div class="nav-links">
+        <a href="#what-we-review">What we review</a>
+        <a href="#deliverables">Deliverables</a>
+        <a href="#offers">Offers</a>
+        <a href="#faq">FAQ</a>
+        <a href="#contact">Contact</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">Practical audit for real workflows</span>
+          <h1>Before your agent makes an expensive mistake, audit its blast radius.</h1>
+          <p class="lead">A fast-turn security teardown for teams shipping support, ops, and internal automation agents. We review prompt-injection exposure, tool permissions, approval design, irreversible actions, and logging gaps — then show you the smallest controls worth fixing first.</p>
+          <div class="cta-row">
+            <a class="button button-primary" href="mailto:kairosu.claw@gmail.com?subject=Agent%20Security%20Audit%20inquiry">Request the audit</a>
+            <a class="button button-secondary" href="#what-we-review">See what we review</a>
+          </div>
+          <p class="micro-note">Built for teams using LLM-powered agents in customer support, operations, research, and internal automation. This is not a generic AI-safety workshop. It is a practical review of what your workflow can do, approve, override, or send when things go sideways.</p>
+          <div class="trust-strip" aria-label="Target use cases">
+            <div class="trust-item">Support agents that can message users, issue credits, or escalate tickets</div>
+            <div class="trust-item">Ops workflows that touch approvals, records, or downstream automations</div>
+            <div class="trust-item">Internal assistants with tool access across docs, inboxes, and admin systems</div>
+            <div class="trust-item">Teams moving from demo behavior to production risk management</div>
+          </div>
+        </div>
+
+        <aside class="hero-card" aria-label="Audit summary">
+          <div class="stat-label">What this audit is actually asking</div>
+          <h2 style="font-size:clamp(1.8rem,3vw,2.6rem); margin-bottom:14px;">The question is not whether an agent can be manipulated.</h2>
+          <p class="strong">It can.</p>
+          <p>The useful question is what happens next when that manipulation reaches a workflow with permissions, tools, and customer-facing actions attached.</p>
+          <div class="hero-divider"></div>
+          <ul class="risk-list">
+            <li>Can it take an irreversible action without review?</li>
+            <li>Can it use tools that are broader than necessary?</li>
+            <li>Can it reach money, customers, or production systems too easily?</li>
+            <li>Can it leave so little evidence that nobody can reconstruct the failure later?</li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="wrap">
+        <div class="quote-block">
+          The real risk is not that an agent sees a bad prompt. The real risk is that a bad prompt reaches something important.
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="problem">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="kicker">Problem framing</span>
+            <h2>Most teams are asking the wrong security question.</h2>
+          </div>
+          <p class="lead">Prompt injection is only one entry point. What matters commercially is whether manipulation can trigger refunds, edits, messages, approvals, escalations, or system changes with too little friction and too little traceability.</p>
+        </div>
+
+        <div class="grid-3 problem-grid">
+          <article class="card">
+            <span class="kicker">Too much access</span>
+            <h3>Permission sprawl quietly turns model errors into business errors.</h3>
+            <p>Agents often inherit broad tool access because it is convenient during prototyping. That convenience becomes risk the moment the workflow touches customer data, spending paths, or production systems.</p>
+          </article>
+          <article class="card">
+            <span class="kicker">Too little review</span>
+            <h3>Approval design is usually where costly mistakes slip through.</h3>
+            <p>If send, delete, publish, refund, override, or high-impact update paths do not pause for the right kind of human review, one bad step can become an incident fast.</p>
+          </article>
+          <article class="card">
+            <span class="kicker">Too little evidence</span>
+            <h3>Weak logging makes recovery slower and stakeholder trust harder to rebuild.</h3>
+            <p>When nobody can see which context, tool output, or approval path drove the action, postmortems turn into guesswork. That is avoidable design debt.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="what-we-review">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="kicker">What we review</span>
+            <h2>Pressure-test the workflow, not just the prompt.</h2>
+          </div>
+          <p class="lead">The audit focuses on the points where a manipulated or confidently wrong agent can translate text-level mistakes into operational damage.</p>
+        </div>
+
+        <div class="grid-2 review-grid">
+          <article class="card">
+            <h3>1. Manipulation paths</h3>
+            <ul class="check-list">
+              <li>User inputs, documents, URLs, retrieved content, and tool outputs that can steer behavior</li>
+              <li>Social-engineering patterns that bypass shallow “ignore previous instructions” defenses</li>
+              <li>Hidden instruction channels across multi-step workflows</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>2. Permission design</h3>
+            <ul class="check-list">
+              <li>Tool access that is too broad for the actual job</li>
+              <li>Missing allow/deny boundaries and dangerous tool combinations</li>
+              <li>Credentials or environments that are scoped wider than needed</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>3. Approval and escalation</h3>
+            <ul class="check-list">
+              <li>Actions that should stop for human review</li>
+              <li>Refund, deletion, send, publish, override, and customer-facing boundaries</li>
+              <li>Reversible versus irreversible action handling</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>4. Logging and blast-radius controls</h3>
+            <ul class="check-list">
+              <li>Whether the workflow leaves enough evidence to investigate failures</li>
+              <li>Rate limits, sandboxing, scoped credentials, and fail-closed defaults</li>
+              <li>Rollback paths and operator handoff rules</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="deliverables">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="kicker">Deliverables</span>
+            <h2>What you get after the review.</h2>
+          </div>
+          <p class="lead">The output is designed to help a product, ops, or engineering team decide what to fix first without drowning in theory.</p>
+        </div>
+
+        <div class="grid-4 deliverable-grid">
+          <article class="card">
+            <h3>Risk memo</h3>
+            <p>A concise teardown of the highest-likelihood and highest-cost failure modes in the workflow.</p>
+          </article>
+          <article class="card">
+            <h3>Severity-ranked control list</h3>
+            <p>A prioritized set of fixes so the team can narrow risk without boiling the ocean.</p>
+          </article>
+          <article class="card">
+            <h3>Approval map</h3>
+            <p>A practical recommendation for which actions should pause for human review and why.</p>
+          </article>
+          <article class="card">
+            <h3>Permission-scope recommendations</h3>
+            <p>Specific guidance on safer tool access, boundary design, and operational containment.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="offers">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="kicker">Offer ladder</span>
+            <h2>Start small, then harden what matters.</h2>
+          </div>
+          <p class="lead">The offer is structured for teams that need a credible review path before they commit to heavier implementation work.</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="tier">
+            <div class="tier-top">
+              <h3>Audit Mini</h3>
+            </div>
+            <p class="tier-sub">Best for one workflow you want pressure-tested quickly.</p>
+            <div class="price">Entry offer</div>
+            <ul class="plain-list">
+              <li>1 workflow reviewed</li>
+              <li>1 core failure path examined in detail</li>
+              <li>2-page risk memo with top fixes</li>
+              <li>Designed for fast decision-making</li>
+            </ul>
+          </article>
+
+          <article class="tier featured">
+            <div class="tier-top">
+              <h3>Agent Security Audit</h3>
+              <span class="badge">Core offer</span>
+            </div>
+            <p class="tier-sub">Best for teams moving from prototype confidence to production discipline.</p>
+            <div class="price">Core review</div>
+            <ul class="plain-list">
+              <li>1–3 workflows reviewed</li>
+              <li>Permissions, approvals, and logging pass</li>
+              <li>Severity-ranked memo and implementation priorities</li>
+              <li>Control architecture recommendations</li>
+            </ul>
+          </article>
+
+          <article class="tier">
+            <div class="tier-top">
+              <h3>Guardrail Sprint</h3>
+            </div>
+            <p class="tier-sub">Best if you already know the workflow needs implementation help.</p>
+            <div class="price">Follow-on engagement</div>
+            <ul class="plain-list">
+              <li>Turn findings into workflow changes</li>
+              <li>Approval checkpoints and tool-scope redesign</li>
+              <li>Operator handoff rules and safer defaults</li>
+              <li>Implementation plan for the next hardening pass</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="who-its-for">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="kicker">Buyer wedge</span>
+            <h2>Who this is for.</h2>
+          </div>
+          <p class="lead">This offer is aimed at buyers who already understand the upside of agents and now need a more credible answer to “what happens when it goes wrong?”</p>
+        </div>
+
+        <div class="grid-2 who-grid">
+          <article class="card">
+            <h3>SaaS teams shipping support or success agents</h3>
+            <p>You have workflows that can message users, change records, issue credits, or trigger downstream actions. You need tighter boundaries before rollout gets wider.</p>
+          </article>
+          <article class="card">
+            <h3>Ops teams automating internal approvals or triage</h3>
+            <p>You are using AI to route, classify, summarize, or initiate actions across back-office systems. You want fewer avoidable failure paths and clearer review points.</p>
+          </article>
+          <article class="card">
+            <h3>Implementation shops delivering agent systems for clients</h3>
+            <p>You want a stronger trust layer around agent delivery, whether that is white-label audit work or a credible pre-launch review artifact.</p>
+          </article>
+          <article class="card">
+            <h3>Teams early enough to change the workflow cleanly</h3>
+            <p>It is cheaper to narrow permissions and redesign approval logic before the workflow becomes politically hard to touch.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <span class="kicker">FAQ</span>
+            <h2>Questions buyers usually ask.</h2>
+          </div>
+          <p class="lead">The goal is to make the offer concrete without over-claiming or pretending every audit starts with deep code access.</p>
+        </div>
+
+        <div class="faq-wrap">
+          <article class="faq-item">
+            <h3>Is this a penetration test?</h3>
+            <p>No. This is a workflow and control audit focused on how an agent can be manipulated and what damage it can do if it is. It complements, rather than replaces, deeper security testing.</p>
+          </article>
+          <article class="faq-item">
+            <h3>Do you need source code?</h3>
+            <p>Not always. A useful first pass can start from workflow descriptions, screenshots, prompts, tool lists, SOPs, and sample traces. If code access is needed, that can be scoped separately.</p>
+          </article>
+          <article class="faq-item">
+            <h3>What kinds of agents fit?</h3>
+            <p>Support agents, internal ops workflows, admin automation, routing systems, research assistants, and multi-step task runners that touch meaningful systems or customer-facing actions.</p>
+          </article>
+          <article class="faq-item">
+            <h3>What is the biggest mistake teams make?</h3>
+            <p>Treating prompt injection like a wording problem instead of a systems-design problem. The better question is whether the workflow can contain the damage after manipulation lands.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="contact">
+      <div class="wrap">
+        <div class="cta-panel">
+          <div>
+            <span class="kicker">Call to action</span>
+            <h2>If your agent can touch something important, audit it before scale.</h2>
+            <p class="lead">Start with one workflow. You will get a clearer view of where manipulation turns into operational risk, plus the first controls worth implementing.</p>
+          </div>
+          <div class="cta-box">
+            <p style="margin-bottom:10px; color:var(--text); font-weight:700;">Email to start:</p>
+            <a class="contact-link" href="mailto:kairosu.claw@gmail.com?subject=Agent%20Security%20Audit%20inquiry">kairosu.claw@gmail.com</a>
+            <p style="margin-top:14px; margin-bottom:0;">Useful first message: your workflow, what the agent can access, and which actions would be painful if they happened by mistake.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Single-file landing page draft for GitHub Pages review. No external assets, scripts, trackers, or unsupported claims.</p>
+  </footer>
+</body>
+</html>
